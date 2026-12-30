@@ -1,0 +1,42 @@
+name: test
+on: [push, workflow_dispatch]
+jobs:
+  windows-powershell-51:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests under Windows PowerShell 5.1
+        shell: powershell
+        run: ./test.ps1
+      - name: Deactivation engine tests under Windows PowerShell 5.1
+        shell: powershell
+        run: ./test-deact.ps1
+  powershell-7:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests under PowerShell 7
+        shell: pwsh
+        run: ./test.ps1
+      - name: Deactivation engine tests under PowerShell 7
+        shell: pwsh
+        run: ./test-deact.ps1
+  update-oneliner-51:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Public-repo update one-liner under Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $line = (Get-Content -Raw ./update-oneliner.txt).Trim().Replace("C:\Temp\7.2", "$env:RUNNER_TEMP\olr")
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\olr" | Out-Null
+          Set-Content "$env:RUNNER_TEMP\olr\leaver-config.psd1" "@{OktaUrl='mine'}"
+          foreach ($n in 'Invoke-OktaLeaverReconcile-v1.4.ps1','Invoke-OktaLeaverReconcile-v1.4.md','Invoke-OktaLeaverReconcile-v1.3.ps1.new','notes.new','README-WM-v1.4.txt','termination.csv') { Set-Content "$env:RUNNER_TEMP\olr\$n" 'x' }
+          $out = (Invoke-Expression $line) -join "`n"; $out
+          if ($out -notmatch 'OK Test-LeaverRun.ps1' -or $out -notmatch 'OK HOW-TO-READ-RESULTS.md' -or $out -notmatch 'OK Invoke-OktaLeaverReconcile-v1.7.md' -or $out -notmatch 'OK Invoke-OktaLeaverReconcile-v1.7.ps1' -or $out -notmatch 'OK Run-LeaverReconcile.ps1' -or $out -notmatch 'KEPT your leaver-config.psd1') { throw 'update failed' }
+          if ((Get-Content -Raw "$env:RUNNER_TEMP\olr\leaver-config.psd1") -notmatch 'mine') { throw 'config overwritten' }
+          if ((Get-FileHash "$env:RUNNER_TEMP\olr\Invoke-OktaLeaverReconcile-v1.7.ps1").Hash -ne '2182D1CFFD6A72BEA0689B8B2C9B7D7FB8ED8C4F09E9E4F0BE8CF3608BCF5C75') { throw 'hash differs' }
+          if ($out -notmatch 'REMOVED old Invoke-OktaLeaverReconcile-v1.4.ps1' -or $out -notmatch 'REMOVED old Invoke-OktaLeaverReconcile-v1.4.md' -or $out -notmatch 'REMOVED old Invoke-OktaLeaverReconcile-v1.3.ps1.new' -or $out -notmatch 'LEFT ALONE notes.new') { throw 'cleanup missed old files' }
+          if ($out -notmatch 'LEFT ALONE README-WM-v1.4.txt' -or $out -notmatch 'LEFT ALONE termination.csv' -or -not (Test-Path "$env:RUNNER_TEMP\olr\termination.csv")) { throw 'cleanup touched unknown files' }
+          if (-not (Test-Path "$env:RUNNER_TEMP\olr\Invoke-OktaLeaverReconcile-v1.7.ps1")) { throw 'current script missing' }
+          'ONE-LINER OK'
